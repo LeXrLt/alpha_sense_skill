@@ -1,0 +1,24 @@
+# Environment secrets
+.env
+
+# Output files
+output/
+*.json
+
+# Screenshots
+screenshots/
+
+# Chrome profile data
+chrome_profile/
+
+# Python virtual environment
+.venv/
+
+# Python bytecode
+__pycache__/
+*.pyc
+*.pyo
+
+# OS files
+.DS_Store
+Thumbs.db
