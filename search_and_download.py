@@ -1,10 +1,9 @@
 import json
 import os
+import sys
 import time
-import glob
-import shutil
+import argparse
 import traceback
-import base64
 from dotenv import load_dotenv
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
@@ -15,18 +14,17 @@ from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 
-PROJECT_DIR = "/home/lele/.openclaw/workspace/skills/alpha_sense_skill"
-COOKIES_FILE = os.path.join(PROJECT_DIR, "cookies.json")
-OUTPUT_DIR = os.path.join(PROJECT_DIR, "output")
+PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(PROJECT_DIR, ".env"))
+
+OUTPUT_DIR = os.getenv("ALPHA_SENSE_OUTPUT_DIR", os.path.join(PROJECT_DIR, "output"))
 SCREENSHOT_DIR = os.path.join(PROJECT_DIR, "screenshots")
 CHROME_PROFILE_DIR = os.path.join(PROJECT_DIR, "chrome_profile")
 
-load_dotenv(os.path.join(PROJECT_DIR, ".env"))
-EMAIL = os.getenv("EMAIL")
-PASSWORD = os.getenv("PASSWORD")
-SEARCH_KEYWORD = "Tesla"
-DOWNLOAD_COUNT = 10
-SPA_LOAD_WAIT = 30  # seconds to wait for SPA to fully render
+EMAIL = os.getenv("ALPHA_SENSE_EMAIL")
+PASSWORD = os.getenv("ALPHA_SENSE_PASSWORD")
+SPA_LOAD_WAIT = int(os.getenv("ALPHA_SENSE_SPA_WAIT", "30"))
+DEBUG = os.getenv("ALPHA_SENSE_DEBUG", "false").lower() in ("true", "1", "yes")
 
 
 def ensure_dirs():
@@ -35,12 +33,16 @@ def ensure_dirs():
 
 
 def ss(driver, name):
+    if not DEBUG:
+        return
     path = os.path.join(SCREENSHOT_DIR, f"{name}.png")
     driver.save_screenshot(path)
     print(f"  [screenshot] {path}")
 
 
 def save_html(driver, name):
+    if not DEBUG:
+        return
     path = os.path.join(PROJECT_DIR, f"{name}.html")
     with open(path, "w", encoding="utf-8") as f:
         f.write(driver.page_source)
@@ -544,10 +546,27 @@ def dump_toolbar_buttons(driver):
 
 
 def main():
+    parser = argparse.ArgumentParser(
+        description="AlphaSense Search & Download Skill - search and download documents from AlphaSense."
+    )
+    parser.add_argument("keyword", help="Search keyword (e.g. '百度', 'Tesla', '推特')")
+    parser.add_argument("-n", "--count", type=int, default=10, help="Number of results to download (default: 10)")
+    args = parser.parse_args()
+
+    search_keyword = args.keyword
+    download_count = args.count
+
+    if not EMAIL or not PASSWORD:
+        print("[error] ALPHA_SENSE_EMAIL and ALPHA_SENSE_PASSWORD must be set in .env or environment.")
+        print("[error] See SKILL.md for configuration instructions.")
+        sys.exit(1)
+
     ensure_dirs()
 
-    keyword_dir = os.path.join(OUTPUT_DIR, SEARCH_KEYWORD)
+    keyword_dir = os.path.join(OUTPUT_DIR, search_keyword)
     os.makedirs(keyword_dir, exist_ok=True)
+    print(f"[main] Search keyword: {search_keyword}")
+    print(f"[main] Download count: {download_count}")
     print(f"[main] Download directory: {keyword_dir}")
 
     driver = create_driver(keyword_dir)
@@ -557,7 +576,7 @@ def main():
         if not is_logged_in(driver):
             if not do_login(driver):
                 print("[main] Login failed, aborting.")
-                return
+                sys.exit(1)
 
         # Step 2: Wait for SPA to fully render
         wait_for_spa(driver)
@@ -567,19 +586,19 @@ def main():
         time.sleep(2)
 
         # Step 4: Enter search keyword and send
-        if not send_search_query(driver, SEARCH_KEYWORD):
+        if not send_search_query(driver, search_keyword):
             print("[main] Could not enter search query, aborting.")
-            return
+            sys.exit(1)
 
         # Step 5: Wait for results
         if not wait_for_results(driver):
             print("[main] Results did not load in time, aborting.")
-            return
+            sys.exit(1)
 
-        # Step 6: Download first 10 results
-        downloaded = download_results(driver, keyword_dir, DOWNLOAD_COUNT)
+        # Step 6: Download results
+        downloaded = download_results(driver, keyword_dir, download_count)
         print(f"\n{'='*60}")
-        print(f"[main] Downloaded {downloaded}/{DOWNLOAD_COUNT} files.")
+        print(f"[main] Downloaded {downloaded}/{download_count} files.")
         print(f"[main] Files saved in: {keyword_dir}")
 
         # List downloaded files
@@ -593,6 +612,7 @@ def main():
         print(f"[main] Exception: {e}")
         traceback.print_exc()
         ss(driver, "exception")
+        sys.exit(1)
     finally:
         driver.quit()
         print("\n[main] Browser closed.")

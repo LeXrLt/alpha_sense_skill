@@ -1,0 +1,60 @@
+{
+  "name": "alpha_sense_search",
+  "display_name": "AlphaSense Search & Download",
+  "description": "Search for documents on AlphaSense and download the top results as PDF files. Supports any keyword search including company names, industry terms, or topics in any language.",
+  "version": "1.0.0",
+  "entry_point": "search_and_download.py",
+  "parameters": {
+    "keyword": {
+      "type": "string",
+      "required": true,
+      "description": "The search keyword to query on AlphaSense (e.g. 'Tesla', '百度', '推特', 'Nvidia earnings')"
+    },
+    "count": {
+      "type": "integer",
+      "required": false,
+      "default": 10,
+      "description": "Number of results to download (default: 10)"
+    }
+  },
+  "usage_examples": [
+    "在alpha sense上搜索推特",
+    "Search for Tesla on AlphaSense and download top 5 results",
+    "帮我在AlphaSense搜索百度，下载前10个结果",
+    "Search AlphaSense for Nvidia earnings"
+  ],
+  "invocation": "python search_and_download.py \"{keyword}\" -n {count}",
+  "environment_variables": {
+    "ALPHA_SENSE_EMAIL": {
+      "required": true,
+      "description": "AlphaSense account email address"
+    },
+    "ALPHA_SENSE_PASSWORD": {
+      "required": true,
+      "description": "AlphaSense account password"
+    },
+    "ALPHA_SENSE_OUTPUT_DIR": {
+      "required": false,
+      "description": "Custom output directory for downloaded files (default: ./output)"
+    },
+    "ALPHA_SENSE_DEBUG": {
+      "required": false,
+      "description": "Set to 'true' to enable screenshots during execution (default: false)"
+    },
+    "ALPHA_SENSE_SPA_WAIT": {
+      "required": false,
+      "description": "Seconds to wait for SPA rendering after login (default: 30)"
+    }
+  },
+  "runtime_requirements": {
+    "python": ">=3.9",
+    "browser": "chromium or google-chrome",
+    "chromedriver": "matching the installed browser version",
+    "venv": ".venv in project directory"
+  },
+  "output": {
+    "type": "files",
+    "location": "{OUTPUT_DIR}/{keyword}/",
+    "format": "PDF documents"
+  }
+}

@@ -3,7 +3,9 @@
 
 # Output files
 output/
-*.json
+cookies.json
+localStorage.json
+sessionStorage.json
 
 # Screenshots
 screenshots/
@@ -18,6 +20,9 @@ chrome_profile/
 __pycache__/
 *.pyc
 *.pyo
+
+# Debug/test scripts
+*.html
 
 # OS files
 .DS_Store
