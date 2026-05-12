@@ -358,11 +358,35 @@ def wait_for_download_complete(download_dir, files_before, timeout=45):
     return set()
 
 
+def load_manifest(download_dir):
+    """Load the download manifest (set of already-downloaded file names)."""
+    manifest_path = os.path.join(download_dir, ".downloaded_manifest.json")
+    if os.path.exists(manifest_path):
+        try:
+            with open(manifest_path, "r", encoding="utf-8") as f:
+                return set(json.load(f))
+        except Exception:
+            pass
+    return set()
+
+
+def save_manifest(download_dir, manifest):
+    """Persist the download manifest."""
+    manifest_path = os.path.join(download_dir, ".downloaded_manifest.json")
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        json.dump(sorted(manifest), f, ensure_ascii=False, indent=2)
+
+
 def download_results(driver, download_dir, count=10):
     """Click each result, wait for doc load, click Download."""
     print(f"\n{'='*60}")
     print(f"[download] Starting download of {count} results...")
     print(f"{'='*60}")
+
+    # Load manifest of previously downloaded files for incremental mode
+    manifest = load_manifest(download_dir)
+    if manifest:
+        print(f"[download] Incremental mode: {len(manifest)} file(s) already downloaded previously.")
 
     items = find_result_items(driver)
     if not items:
@@ -375,6 +399,7 @@ def download_results(driver, download_dir, count=10):
         return 0
 
     downloaded = 0
+    skipped = 0
     files_before = set(os.listdir(download_dir))
 
     for idx in range(min(count, len(items))):
@@ -427,9 +452,20 @@ def download_results(driver, download_dir, count=10):
                 # Wait for file to appear
                 new_files = wait_for_download_complete(download_dir, files_before, timeout=30)
                 if new_files:
-                    print(f"[download] \u2713 Downloaded: {new_files}")
+                    # Check if any of the new files were already in the manifest
+                    truly_new = set()
+                    for fname in new_files:
+                        if fname in manifest:
+                            print(f"[download] ⏭ Skipped (already downloaded): {fname}")
+                            skipped += 1
+                        else:
+                            truly_new.add(fname)
+                            manifest.add(fname)
+
+                    if truly_new:
+                        print(f"[download] \u2713 Downloaded: {truly_new}")
+                        downloaded += len(truly_new)
                     files_before = set(os.listdir(download_dir))
-                    downloaded += 1
                 else:
                     print(f"[download] \u2717 No new file detected.")
                     ss(driver, f"result_{idx+1}_no_file")
@@ -447,6 +483,11 @@ def download_results(driver, download_dir, count=10):
             traceback.print_exc()
             ss(driver, f"result_{idx+1}_error")
 
+    # Save updated manifest
+    save_manifest(download_dir, manifest)
+
+    if skipped:
+        print(f"[download] Skipped {skipped} file(s) already downloaded.")
     return downloaded
 
 
@@ -598,11 +639,13 @@ def main():
         # Step 6: Download results
         downloaded = download_results(driver, keyword_dir, download_count)
         print(f"\n{'='*60}")
-        print(f"[main] Downloaded {downloaded}/{download_count} files.")
+        print(f"[main] Downloaded {downloaded} new file(s) this run.")
         print(f"[main] Files saved in: {keyword_dir}")
 
-        # List downloaded files
+        # List downloaded files (exclude manifest)
         for f in sorted(os.listdir(keyword_dir)):
+            if f.startswith("."):
+                continue
             fpath = os.path.join(keyword_dir, f)
             size = os.path.getsize(fpath)
             print(f"  {f} ({size:,} bytes)")
